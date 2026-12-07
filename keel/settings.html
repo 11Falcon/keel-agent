@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose your model</title>
+<style>
+ body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fafafa}
+ fieldset{border:1px solid #ddd;border-radius:8px;margin:0 0 1rem;padding:1rem;background:#fff}
+ label{display:block;margin:.5rem 0 .2rem;font-weight:600} input,select,textarea{width:100%;box-sizing:border-box;padding:.45rem;font:inherit}
+ button{margin:.75rem .5rem 0 0;padding:.45rem 1rem;font:inherit;cursor:pointer} .msg{white-space:pre-wrap;margin-top:.75rem}
+ .ok{color:#137333}.bad{color:#b3261e} small{color:#666}
+</style></head><body>
+<h1>Choose your model</h1>
+<fieldset><label for="token">Your API key for this app</label><input id="token" type="password" autocomplete="off"></fieldset>
+<fieldset>
+ <label for="provider">Provider</label>
+ <select id="provider"><option value="ollama">Ollama (local model, no key)</option>
+  <option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select>
+ <label for="base_url">Server URL <small>(empty = default; with docker compose: http://ollama:11434)</small></label>
+ <input id="base_url" placeholder="http://localhost:11434">
+ <label for="model">Model</label><input id="model" placeholder="qwen3:8b">
+ <label for="api_key">Provider API key <small>(stored encrypted, never shown again)</small></label>
+ <input id="api_key" type="password" autocomplete="off">
+ <button id="save">Save</button><div id="status" class="msg" role="status"></div>
+</fieldset>
+<fieldset><label for="q">Ask</label><textarea id="q" rows="3" placeholder="What is the status of order AC-1001?"></textarea>
+ <button id="ask">Send</button><div id="answer" class="msg" role="status"></div></fieldset>
+<script>
+const $ = id => document.getElementById(id);
+const api = (method, path, body) => fetch(path, {method, headers: {"authorization": "Bearer " + $("token").value,
+  "content-type": "application/json"}, body: body === undefined ? undefined : JSON.stringify(body)})
+  .then(async r => ({status: r.status, data: await r.json().catch(() => ({}))}));
+const show = (el, ok, text) => { el.className = "msg " + (ok ? "ok" : "bad"); el.textContent = text; };
+async function load() { const r = await api("GET", "/api/settings"); if (r.status !== 200) return;
+  $("provider").value = r.data.provider; $("model").value = r.data.model; $("base_url").value = r.data.base_url;
+  $("api_key").value = ""; $("api_key").placeholder = r.data.api_key || ""; }
+$("token").addEventListener("change", load);
+$("save").onclick = async () => {
+  const f = {provider: $("provider").value, model: $("model").value.trim()};
+  if ($("base_url").value.trim()) f.base_url = $("base_url").value.trim();
+  if ($("api_key").value) f.api_key = $("api_key").value;
+  const r = await api("PUT", "/api/settings", f);
+  if (r.status === 200) { show($("status"), true, "Saved"); load(); }
+  else show($("status"), false, (r.data.errors || [r.data.error]).join("\n")); };
+$("ask").onclick = async () => { const r = await api("POST", "/api/chat", {message: $("q").value});
+  show($("answer"), r.status === 200, r.status === 200
+    ? `${r.data.answer}\n\n(${r.data.provider} / ${r.data.model}${r.data.sources.length ? " - sources: " + r.data.sources.join(", ") : ""})`
+    : r.data.error); };
+</script></body></html>

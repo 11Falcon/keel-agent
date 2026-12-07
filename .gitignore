@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.progress.json
+.venv/
+*vault*.json
+deploy/.env
